@@ -10,7 +10,7 @@ private:
     bool isRepair = false;
 
 public:
-    explicit Pipe(int id = 0);
+    Pipe(int id = 0);
     int getId() const;
     const std::string& getName() const;
     bool getRepairStatus() const;

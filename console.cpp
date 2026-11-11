@@ -10,12 +10,19 @@ using namespace std;
 
 class redirect_output_wrapper {
     ostream& stream;
-    streambuf* oldBuffer;
+    streambuf* const old_buf;
 
 public:
-    redirect_output_wrapper(ostream& source) : stream(source), oldBuffer(source.rdbuf()) {}
-    ~redirect_output_wrapper() { stream.rdbuf(oldBuffer); }
-    void redirect(ostream& file) { stream.rdbuf(file.rdbuf()); }
+    redirect_output_wrapper(ostream& src)
+        : stream(src), old_buf(src.rdbuf()) {}
+
+    ~redirect_output_wrapper() {
+        stream.rdbuf(old_buf);
+    }
+
+    void redirect(ostream& dest) {
+        stream.rdbuf(dest.rdbuf());
+    }
 };
 
 void printMenu() {
@@ -181,3 +188,4 @@ int runConsole() {
     }
     return 0;
 }
+

@@ -10,7 +10,7 @@ private:
     int station_class = 0;
 
 public:
-    explicit CompressStation(int id = 0);
+    CompressStation(int id = 0);
     int getId() const;
     const std::string& getName() const;
     double getUnusedPercent() const;
