@@ -38,46 +38,39 @@ void printMenu() {
          << "10. Поиск труб\n"
          << "11. Поиск КС\n"
          << "12. Пакетное редактирование труб\n"
+         << "13. Соединить КС с трубой\n"
+         << "14. Отключить трубу от сети\n"
+         << "15. Топологическая сортировка\n"
          << "0. Выход\n";
 }
 
 int runConsole() {
     map<int, Pipe> pipes;
     map<int, CompressStation> stations;
+    map<int, Link> links;
     int nextId = 1;
 
     time_t now = time(nullptr);
     ostringstream name;
     name << "log_" << put_time(localtime(&now), "%d_%m_%Y_%H_%M_%S") << ".txt";
-    string logFileName = name.str();
-    ofstream logfile(logFileName, ios::app);
-    if (!logfile) {
-        cerr << "Ошибка открытия журнала\n";
-        return 1;
-    }
+    ofstream logfile(name.str(), ios::app);
     redirect_output_wrapper cerrOut(cerr);
-    cerrOut.redirect(logfile);
-    cerr << "Запуск программы\n";
+    if (logfile) cerrOut.redirect(logfile);
 
     while (cin) {
         printMenu();
         cout << "\nВведите команду: ";
         int choice;
-        if (!inputInt(choice, 0, 12)) {
+        if (!inputInt(choice, 0, 15)) {
             break;
         }
 
-        cerr << "Команда меню: " + to_string(choice) << '\n';
         if (choice == 0) {
             break;
         }
 
         switch (choice) {
             case 1: {
-                if (nextId == numeric_limits<int>::max()) {
-                    cout << "Нет свободных ID\n";
-                    break;
-                }
                 Pipe pipe(nextId);
                 if (!pipe.createPipe()) {
                     break;
@@ -85,15 +78,10 @@ int runConsole() {
                 nextId++;
                 pipes.emplace(pipe.getId(), pipe);
                 cout << "Добавлена труба. ID: " << pipe.getId() << "\n";
-                cerr << "Добавлена труба ID " + to_string(pipe.getId()) << '\n';
                 break;
             }
 
             case 2: {
-                if (nextId == numeric_limits<int>::max()) {
-                    cout << "Нет свободных ID\n";
-                    break;
-                }
                 CompressStation station(nextId);
                 if (!station.createCS()) {
                     break;
@@ -101,12 +89,11 @@ int runConsole() {
                 nextId++;
                 stations.emplace(station.getId(), station);
                 cout << "Добавлена КС. ID: " << station.getId() << "\n";
-                cerr << "Добавлена КС ID " + to_string(station.getId()) << '\n';
                 break;
             }
 
             case 3:
-                showObjects(pipes, stations);
+                showObjects(pipes, stations, links);
                 break;
 
             case 4: {
@@ -126,18 +113,16 @@ int runConsole() {
             }
 
             case 6:
-                saveFile(pipes, stations, nextId, logFileName);
+                saveFile(pipes, stations, links);
                 break;
 
             case 7:
-                loadFile(pipes, stations, nextId);
+                loadFile(pipes, stations, links, nextId);
                 break;
 
             case 8: {
                 int id = inputId(pipes);
-                if (id != 0) {
-                    pipes.erase(id);
-                    cerr << "Удалена труба ID " + to_string(id) << '\n';
+                if (id != 0 && removePipe(pipes, links, id)) {
                     cout << "Труба удалена\n";
                 }
                 break;
@@ -145,9 +130,8 @@ int runConsole() {
 
             case 9: {
                 int id = inputId(stations);
-                if (id != 0) {
+                if (id != 0 && disconnectStation(links, id)) {
                     stations.erase(id);
-                    cerr << "Удалена КС ID " + to_string(id) << '\n';
                     cout << "КС удалена\n";
                 }
                 break;
@@ -162,30 +146,22 @@ int runConsole() {
                 break;
 
             case 12:
-                editPipes(pipes);
+                editPipes(pipes, links);
+                break;
+
+            case 13:
+                connect(pipes, stations, links, nextId);
+                break;
+
+            case 14:
+                disconnect(links);
+                break;
+
+            case 15:
+                topologicalSort(stations, links);
                 break;
         }
 
-        if (!cin) {
-            break;
-        }
-
-        cout << "\nНажмите Enter для продолжения...";
-        string line;
-        while (readInput(line) && !line.empty()) {
-            cout << "Ошибка. Для продолжения нажмите Enter без других символов: ";
-        }
-    }
-
-    if (!cin) {
-        cout << "\nВвод завершён. Выход из программы.\n";
-    }
-    cerr << "Выход из программы\n";
-    logfile.flush();
-    if (!logfile.good()) {
-        cout << "Ошибка записи в журнал\n";
-        return 1;
     }
     return 0;
 }
-

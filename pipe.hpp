@@ -15,7 +15,8 @@ public:
     const std::string& getName() const;
     bool getRepairStatus() const;
 
-    bool createPipe();
+    int getDiameter() const;
+    bool createPipe(int d = 0);
     void printPipe() const;
     void editPipe();
     void setRepairStatus(bool status);

@@ -1,9 +1,4 @@
 #include <iostream>
-#include <fstream>
-#include <sstream>
-#include <limits>
-#include <cmath>
-
 #include "cstation.hpp"
 #include "utils.hpp"
 
@@ -26,36 +21,6 @@ double CompressStation::getUnusedPercent() const {
     return 100.0 * (worker_count - worker_count_active) / worker_count;
 }
 
-void CompressStation::startWorkstation() {
-    if (worker_count == 0) {
-        cout << "Компрессорная станция не создана\n";
-        return;
-    }
-
-    if (worker_count_active < worker_count) {
-        worker_count_active++;
-        cerr << "Запущен цех КС ID " + to_string(id) << '\n';
-    } else {
-        cout << "Все цеха уже запущены\n";
-        cerr << "Отказ: все цеха уже запущены" << '\n';
-    }
-}
-
-void CompressStation::stopWorkstation() {
-    if (worker_count == 0) {
-        cout << "Компрессорная станция не создана\n";
-        return;
-    }
-
-    if (worker_count_active > 0) {
-        worker_count_active--;
-        cerr << "Остановлен цех КС ID " + to_string(id) << '\n';
-    } else {
-        cout << "Все цеха уже остановлены\n";
-        cerr << "Отказ: все цеха уже остановлены" << '\n';
-    }
-}
-
 bool CompressStation::createCS() {
     cout << "Введите название КС: ";
     if (!inputString(name)) {
@@ -63,7 +28,7 @@ bool CompressStation::createCS() {
     }
 
     cout << "Введите количество цехов: ";
-    if (!inputInt(worker_count, 1)) {
+    if (!inputInt(worker_count, 1, 1000)) {
         return false;
     }
 
@@ -72,8 +37,8 @@ bool CompressStation::createCS() {
         return false;
     }
 
-    cout << "Введите класс станции (1 или 2): ";
-    return inputInt(station_class, 1, 2);
+    cout << "Введите класс станции (1, 2 или 3): ";
+    return inputInt(station_class, 1, 3);
 }
 
 void CompressStation::printCS() const {
@@ -82,16 +47,12 @@ void CompressStation::printCS() const {
     cout << "Название:            " << name << "\n";
     cout << "Всего цехов:         " << worker_count << "\n";
     cout << "Работающих цехов:    " << worker_count_active << "\n";
+    cout << "Незадействованных цехов: " << getUnusedPercent() << "%\n";
     cout << "Класс станции:       " << station_class << "\n";
     cout << "------------------------------\n";
 }
 
 void CompressStation::editCS() {
-    if (name.empty()) {
-        cout << "Компрессорная станция не создана\n";
-        return;
-    }
-
     cout << "5. Редактировать КС\n\n";
 
     cout << "1. Запустить цех\n"
@@ -105,23 +66,20 @@ void CompressStation::editCS() {
     }
 
     if (choice == 1) {
-        startWorkstation();
-
-        cout << "Работающих цехов: "
-             << worker_count_active
-             << " из "
-             << worker_count
-             << "\n";
-
+        if (worker_count_active < worker_count)
+            worker_count_active++;
+        else
+            cout << "Все цеха уже запущены\n";
     } else if (choice == 2) {
-        stopWorkstation();
-
-        cout << "Работающих цехов: "
-             << worker_count_active
-             << " из "
-             << worker_count
-             << "\n";
+        if (worker_count_active > 0)
+            worker_count_active--;
+        else
+            cout << "Все цеха уже остановлены\n";
+    } else {
+        return;
     }
+
+    cout << "Работающих цехов: " << worker_count_active << " из " << worker_count << "\n";
 }
 
 void CompressStation::saveCS(ofstream& file) const {
@@ -133,15 +91,7 @@ void CompressStation::saveCS(ofstream& file) const {
 }
 
 bool CompressStation::loadCS(ifstream& file) {
-    CompressStation loaded;
-    if (!readFileInt(file, loaded.id, 1, numeric_limits<int>::max() - 1) ||
-        !readFileLine(file, loaded.name) || !validString(loaded.name) ||
-        !readFileInt(file, loaded.worker_count, 1, numeric_limits<int>::max()) ||
-        !readFileInt(file, loaded.worker_count_active, 0, loaded.worker_count) ||
-        !readFileInt(file, loaded.station_class, 1, 2)) {
-        return false;
-    }
-    *this = loaded;
-    return true;
+    file >> id;
+    getline(file >> ws, name);
+    return bool(file >> worker_count >> worker_count_active >> station_class);
 }
-

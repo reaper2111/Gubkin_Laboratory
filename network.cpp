@@ -1,16 +1,11 @@
 #include "network.hpp"
 #include "utils.hpp"
 #include <iostream>
-#include <sstream>
-#include <filesystem>
+#include <fstream>
+#include <algorithm>
+#include <vector>
 
 using namespace std;
-
-static bool isLogFile(const string& path, const string& logFileName) {
-    error_code error;
-    bool same = filesystem::equivalent(path, logFileName, error);
-    return !error && same;
-}
 
 int inputId(const map<int, Pipe>& pipes) {
     if (pipes.empty()) {
@@ -46,8 +41,7 @@ int inputId(const map<int, CompressStation>& stations) {
     return 0;
 }
 
-void showObjects(const map<int, Pipe>& pipes, const map<int, CompressStation>& stations) {
-    cerr << "Просмотр всех объектов" << '\n';
+void showObjects(const map<int, Pipe>& pipes, const map<int, CompressStation>& stations, const map<int, Link>& links) {
     if (pipes.empty()) {
         cout << "Трубы не созданы\n";
     }
@@ -61,8 +55,13 @@ void showObjects(const map<int, Pipe>& pipes, const map<int, CompressStation>& s
     for (const auto& item : stations) {
         item.second.printCS();
     }
+    if (links.empty())
+        cout << "Соединений нет." << endl;
+    else
+        cout << "Соединения (id трубы: КС входа - КС выхода):" << endl;
+    for (const auto& [pipeId, link] : links)
+        cout << pipeId << ": " << link.idIn << " -> " << link.idOut << endl;
 }
-
 
 set<int> findPipes(const map<int, Pipe>& pipes) {
     set<int> found;
@@ -100,11 +99,9 @@ set<int> findPipes(const map<int, Pipe>& pipes) {
         }
     }
 
-    cerr << "Поиск труб, найдено: " + to_string(found.size()) << '\n';
     cout << "Найдено труб: " << found.size() << "\n";
     return found;
 }
-
 
 void findCS(const map<int, CompressStation>& stations) {
     if (stations.empty()) {
@@ -119,7 +116,7 @@ void findCS(const map<int, CompressStation>& stations) {
     }
 
     string name;
-    double minimum = 0, maximum = 100;
+    double minimum = 0;
     if (choice == 1) {
         cout << "Введите название или его часть (с учётом регистра): ";
         if (!inputString(name)) {
@@ -130,10 +127,6 @@ void findCS(const map<int, CompressStation>& stations) {
         if (!inputPercent(minimum)) {
             return;
         }
-        cout << "Введите максимальный процент: ";
-        if (!inputPercent(maximum, minimum)) {
-            return;
-        }
     }
 
     int count = 0;
@@ -141,16 +134,13 @@ void findCS(const map<int, CompressStation>& stations) {
         const CompressStation& station = item.second;
         double percent = station.getUnusedPercent();
         if ((choice == 1 && station.getName().find(name) != string::npos) ||
-            (choice == 2 && percent >= minimum && percent <= maximum)) {
+            (choice == 2 && percent >= minimum)) {
             station.printCS();
-            cout << "Незадействованных цехов: " << percent << "%\n";
             count++;
         }
     }
-    cerr << "Поиск КС, найдено: " + to_string(count) << '\n';
     cout << "Найдено КС: " << count << "\n";
 }
-
 
 set<int> selectPipes(const set<int>& found) {
     cout << "1. Все найденные\n2. Выбрать по ID\n0. Назад\nВведите команду: ";
@@ -162,45 +152,22 @@ set<int> selectPipes(const set<int>& found) {
         return found;
     }
 
+    set<int> selected;
     while (true) {
-        cout << "Введите ID через пробел (0 - назад): ";
-        string text;
-        if (!readInput(text)) {
-            return {};
-        }
-        istringstream line(text);
-        set<int> selected;
-        bool valid = true;
-        line >> ws;
-        while (!line.eof()) {
-            int id;
-            if (!(line >> id)) {
-                valid = false;
-                break;
-            }
-            if (id == 0 && selected.empty() && (line >> ws).eof()) {
-                return {};
-            }
-            if (found.find(id) == found.end() || !selected.insert(id).second) {
-                valid = false;
-                break;
-            }
-            if (!line.eof() && line.peek() != ' ' && line.peek() != '\t') {
-                valid = false;
-                break;
-            }
-            line >> ws;
-        }
-        if (valid && !selected.empty()) {
-            return selected;
-        }
-        cerr << "Ошибка выбора набора труб" << '\n';
-        cout << "Ошибка. Укажите только найденные ID, без повторов и лишних символов\n";
+        cout << "Введите id трубы из найденных (0 - закончить): ";
+        int id;
+        if (!inputInt(id) || id == 0) break;
+        if (!found.count(id))
+            cout << "Этого id нет среди найденных\n";
+        else if (selected.count(id))
+            cout << "Этот id уже выбран\n";
+        else
+            selected.insert(id);
     }
+    return selected;
 }
 
-
-void editPipes(map<int, Pipe>& pipes) {
+void editPipes(map<int, Pipe>& pipes, map<int, Link>& links) {
     set<int> found = findPipes(pipes);
     if (found.empty()) {
         return;
@@ -219,37 +186,32 @@ void editPipes(map<int, Pipe>& pipes) {
         return;
     }
 
+    int processed = 0;
     for (int id : selected) {
         if (choice == 3) {
-            pipes.erase(id);
-            cerr << "Пакетное удаление трубы ID " + to_string(id) << '\n';
+            if (!removePipe(pipes, links, id)) {
+                continue;
+            }
         } else {
             pipes.at(id).setRepairStatus(choice == 1);
         }
+        processed++;
     }
-    cout << "Обработано труб: " << selected.size() << "\n";
+    cout << "Обработано труб: " << processed << "\n";
 }
 
-
-void saveFile(const map<int, Pipe>& pipes, const map<int, CompressStation>& stations, int nextId, const string& logFileName) {
+void saveFile(const map<int, Pipe>& pipes, const map<int, CompressStation>& stations, const map<int, Link>& links) {
     cout << "Введите имя файла: ";
     string filename;
     if (!inputString(filename)) {
         return;
     }
-    if (isLogFile(filename, logFileName)) {
-        cout << "Ошибка. Нельзя сохранять данные в журнал\n";
-        cerr << "Отказ: попытка перезаписи журнала" << '\n';
-        return;
-    }
     ofstream file(filename);
     if (!file.is_open()) {
         cout << "Ошибка открытия файла.\n";
-        cerr << "Ошибка открытия файла: " + filename << '\n';
         return;
     }
 
-    file << "LAB2\n" << nextId << "\n";
     file << pipes.size() << "\n";
     for (const auto& item : pipes) {
         item.second.savePipe(file);
@@ -258,50 +220,23 @@ void saveFile(const map<int, Pipe>& pipes, const map<int, CompressStation>& stat
     for (const auto& item : stations) {
         item.second.saveCS(file);
     }
+    file << links.size() << endl;
+    for (const auto& [pipeId, link] : links)
+    {
+        file << pipeId << endl;
+        file << link.idIn << endl;
+        file << link.idOut << endl;
+    }
+
     file.close();
     if (file.fail()) {
         cout << "Ошибка записи данных в файл.\n";
-        cerr << "Ошибка записи: " + filename << '\n';
         return;
     }
     cout << "Данные сохранены в файл.\n";
-    cerr << "Данные сохранены: " + filename << '\n';
 }
 
-
-bool readObjects(ifstream& file, map<int, Pipe>& pipes, map<int, CompressStation>& stations, int& nextId) {
-    string version;
-    int count;
-    if (!readFileLine(file, version) || version != "LAB2" ||
-        !readFileInt(file, nextId, 1, numeric_limits<int>::max()) ||
-        !readFileInt(file, count, 0, numeric_limits<int>::max())) {
-        return false;
-    }
-
-    for (int i = 0; i < count; i++) {
-        Pipe pipe{};
-        if (!pipe.loadPipe(file) || pipe.getId() >= nextId || !pipes.emplace(pipe.getId(), pipe).second) {
-            return false;
-        }
-    }
-
-    if (!readFileInt(file, count, 0, numeric_limits<int>::max())) {
-        return false;
-    }
-    for (int i = 0; i < count; i++) {
-        CompressStation station{};
-        if (!station.loadCS(file) || station.getId() >= nextId || pipes.find(station.getId()) != pipes.end() ||
-            !stations.emplace(station.getId(), station).second) {
-            return false;
-        }
-    }
-
-    file >> ws;
-    return file.eof() && !file.bad();
-}
-
-
-void loadFile(map<int, Pipe>& pipes, map<int, CompressStation>& stations, int& nextId) {
+void loadFile(map<int, Pipe>& pipes, map<int, CompressStation>& stations, map<int, Link>& links, int& nextId) {
     cout << "Введите имя файла: ";
     string filename;
     if (!inputString(filename)) {
@@ -310,25 +245,247 @@ void loadFile(map<int, Pipe>& pipes, map<int, CompressStation>& stations, int& n
     ifstream file(filename);
     if (!file.is_open()) {
         cout << "Ошибка открытия файла.\n";
-        cerr << "Ошибка открытия файла: " + filename << '\n';
         return;
     }
 
-    map<int, Pipe> loadedPipes;
-    map<int, CompressStation> loadedStations;
-    int loadedNextId;
-    if (!readObjects(file, loadedPipes, loadedStations, loadedNextId)) {
-        cout << "Ошибка чтения данных из файла. Текущие данные сохранены.\n";
-        cerr << "Отклонён некорректный файл: " + filename << '\n';
+    int count;
+    if (!(file >> count)) {
+        cout << "Ошибка чтения данных\n";
         return;
     }
 
-    pipes.swap(loadedPipes);
-    stations.swap(loadedStations);
-    if (loadedNextId > nextId) {
-        nextId = loadedNextId;
+    pipes.clear();
+    stations.clear();
+    links.clear();
+    nextId = 1;
+
+    for (int i = 0; i < count; i++) {
+        Pipe pipe;
+        if (!pipe.loadPipe(file)) return;
+        pipes.emplace(pipe.getId(), pipe);
+        nextId = max(nextId, pipe.getId() + 1);
+    }
+
+    if (!(file >> count)) return;
+    for (int i = 0; i < count; i++) {
+        CompressStation station;
+        if (!station.loadCS(file)) return;
+        stations.emplace(station.getId(), station);
+        nextId = max(nextId, station.getId() + 1);
+    }
+
+    if (!(file >> count)) return;
+    for (int i = 0; i < count; i++) {
+        int pipeId;
+        Link link;
+        if (!(file >> pipeId >> link.idIn >> link.idOut)) return;
+        links.emplace(pipeId, link);
     }
     cout << "Данные загружены из файла.\n";
-    cerr << "Данные загружены: " + filename << '\n';
 }
 
+bool removePipe(map<int, Pipe>& pipes, map<int, Link>& links, int id)
+{
+    if (links.count(id))
+    {
+        cout << "Труба " << id << " подключена к сети. Отключить и удалить? (1 - да, 0 - нет): ";
+        int answer;
+        if (!inputInt(answer, 0, 1) || answer == 0)
+        {
+            cout << "Труба не удалена" << endl;
+            return false;
+        }
+        links.erase(id);
+    }
+
+    pipes.erase(id);
+    return true;
+}
+
+bool disconnectStation(map<int, Link>& links, int id)
+{
+    set<int> connected;
+    for (const auto& [pipeId, link] : links)
+    {
+        if (link.idIn == id || link.idOut == id)
+            connected.insert(pipeId);
+    }
+
+    if (!connected.empty())
+    {
+        cout << "К КС подключено труб: " << connected.size() << ". Отключить их и удалить КС? (1 - да, 0 - нет): ";
+        int answer;
+        if (!inputInt(answer, 0, 1) || answer == 0)
+        {
+            cout << "КС не удалена" << endl;
+            return false;
+        }
+        for (int pipeId : connected)
+            links.erase(pipeId);
+    }
+
+    return true;
+}
+
+void connect(map<int, Pipe>& pipes, const map<int, CompressStation>& stations, map<int, Link>& links, int& nextId)
+{
+    cout << "Введите id КС входа: ";
+    int idIn;
+    if (!inputInt(idIn)) return;
+    if (!stations.count(idIn))
+    {
+        cout << "КС с таким id нет" << endl;
+        return;
+    }
+
+    cout << "Введите id КС выхода: ";
+    int idOut;
+    if (!inputInt(idOut)) return;
+    if (!stations.count(idOut))
+    {
+        cout << "КС с таким id нет" << endl;
+        return;
+    }
+
+    cout << "Введите диаметр трубы (500, 700, 1000 или 1400): ";
+    int diameter;
+    if (!inputInt(diameter, 500, 1400)) return;
+    while (diameter != 500 && diameter != 700 && diameter != 1000 && diameter != 1400)
+    {
+        cout << "Допустимые диаметры: 500, 700, 1000, 1400. Повторите ввод: ";
+        if (!inputInt(diameter, 500, 1400)) return;
+    }
+
+    int pipeId = 0;
+    for (const auto& [id, pipe] : pipes)
+    {
+        if (pipe.getDiameter() == diameter && !links.count(id) && !pipe.getRepairStatus())
+        {
+            pipeId = id;
+            break;
+        }
+    }
+
+    if (pipeId == 0)
+    {
+        cout << "Свободной трубы диаметром " << diameter << " нет. Создайте новую трубу." << endl;
+        Pipe pipe(nextId);
+        if (!pipe.createPipe(diameter)) return;
+        nextId++;
+        pipes.emplace(pipe.getId(), pipe);
+        pipeId = pipe.getId();
+
+        if (pipe.getRepairStatus())
+        {
+            cout << "Труба в ремонте, подключить ее к сети нельзя. Труба создана, но не соединена." << endl;
+            return;
+        }
+    }
+
+    links.emplace(pipeId, Link{ idIn, idOut });
+    cout << "Труба " << pipeId << " соединила КС " << idIn << " и КС " << idOut << endl;
+}
+
+void disconnect(map<int, Link>& links)
+{
+    cout << "Введите id трубы: ";
+    int id;
+    if (!inputInt(id)) return;
+
+    if (!links.count(id))
+        cout << "Эта труба не подключена к сети" << endl;
+    else
+    {
+        links.erase(id);
+        cout << "Труба отключена" << endl;
+    }
+}
+
+void topologicalSort(const map<int, CompressStation>& stations, const map<int, Link>& links)
+{
+    int n = stations.size();
+    if (n == 0)
+    {
+        cout << "КС не созданы. Сортировка невозможна." << endl;
+        return;
+    }
+
+    vector<int> ids;
+    ids.reserve(n);
+    map<int, int> indexOf;
+    for (const auto& [id, cs] : stations)
+    {
+        indexOf[id] = ids.size();
+        ids.push_back(id);
+    }
+
+    vector<vector<int>> matrix;
+    matrix.reserve(n);
+    for (int i = 0; i < n; i++)
+    {
+        vector<int> row(n, 0);
+        matrix.push_back(row);
+    }
+    for (const auto& [pipeId, link] : links)
+        matrix[indexOf.at(link.idIn)][indexOf.at(link.idOut)] = 1;
+
+    vector<int> inCount(n, 0);
+    vector<int> outCount(n, 0);
+    for (int i = 0; i < n; i++)
+    {
+        for (int j = 0; j < n; j++)
+        {
+            inCount[j] += matrix[i][j];
+            outCount[i] += matrix[i][j];
+        }
+    }
+
+    vector<int> order(n);
+    int count = 0;
+    for (int i = 0; i < n; i++)
+    {
+        if (inCount[i] == 0 && outCount[i] == 0)
+        {
+            order[count] = i;
+            count++;
+        }
+    }
+
+    for (int i = 0; i < n; i++)
+    {
+        if (inCount[i] == 0 && outCount[i] > 0)
+        {
+            order[count] = i;
+            count++;
+        }
+    }
+
+    for (int k = 0; k < count; k++)
+    {
+        int i = order[k];
+        for (int j = 0; j < n; j++)
+        {
+            if (matrix[i][j] == 1)
+            {
+                inCount[j]--;
+                if (inCount[j] == 0)
+                {
+                    order[count] = j;
+                    count++;
+                }
+
+            }
+        }
+    }
+
+    if (count < n)
+    {
+        cout << " Сортировка невозможна: в сети есть цикл" << endl;
+        return;
+    }
+
+    cout << "Топологическая сортировка КС (id): ";
+    for (int index : order)
+        cout << ids[index] << " ";
+    cout << endl;
+}

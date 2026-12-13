@@ -1,9 +1,4 @@
 #include <iostream>
-#include <fstream>
-#include <sstream>
-#include <limits>
-#include <cmath>
-
 #include "pipe.hpp"
 #include "utils.hpp"
 
@@ -25,10 +20,13 @@ bool Pipe::getRepairStatus() const {
 
 void Pipe::setRepairStatus(bool status) {
     isRepair = status;
-    cerr << "Труба ID " << id << ", ремонт: " << status << '\n';
 }
 
-bool Pipe::createPipe() {
+int Pipe::getDiameter() const {
+    return diameter;
+}
+
+bool Pipe::createPipe(int d) {
     cout << "Введите название трубы: ";
     if (!inputString(name)) {
         return false;
@@ -39,9 +37,10 @@ bool Pipe::createPipe() {
         return false;
     }
 
-    cout << "Введите диаметр трубы: ";
-    if (!inputInt(diameter, 1)) {
-        return false;
+    diameter = d;
+    if (diameter == 0) {
+        cout << "Введите диаметр трубы: ";
+        if (!inputInt(diameter, 1)) return false;
     }
 
     int repairStatus;
@@ -64,31 +63,10 @@ void Pipe::printPipe() const {
 }
 
 void Pipe::editPipe() {
-    if (name.empty()) {
-        cout << "Труба не создана\n";
-        return;
-    }
-
-    cout << "4. Редактировать трубу\n\n";
-
-    cout << "1. Установить: в ремонте\n"
-         << "2. Установить: не в ремонте\n"
-         << "0. Назад\n\n";
-
-    cout << "Введите команду: ";
-    int choice;
-    if (!inputInt(choice, 0, 2)) {
-        return;
-    }
-
-    if (choice == 1) {
-        setRepairStatus(true);
-        cout << "Статус трубы: в ремонте\n";
-
-    } else if (choice == 2) {
-        setRepairStatus(false);
-        cout << "Статус трубы: не в ремонте\n";
-    }
+    cout << "Труба в ремонте? (1 - да, 0 - нет): ";
+    int status;
+    if (inputInt(status, 0, 1))
+        setRepairStatus(status);
 }
 
 void Pipe::savePipe(ofstream& file) const {
@@ -100,17 +78,7 @@ void Pipe::savePipe(ofstream& file) const {
 }
 
 bool Pipe::loadPipe(ifstream& file) {
-    Pipe loaded;
-    int repairStatus;
-    if (!readFileInt(file, loaded.id, 1, numeric_limits<int>::max() - 1) ||
-        !readFileLine(file, loaded.name) || !validString(loaded.name) ||
-        !readFileInt(file, loaded.length, 1, numeric_limits<int>::max()) ||
-        !readFileInt(file, loaded.diameter, 1, numeric_limits<int>::max()) ||
-        !readFileInt(file, repairStatus, 0, 1)) {
-        return false;
-    }
-    loaded.isRepair = repairStatus;
-    *this = loaded;
-    return true;
+    file >> id;
+    getline(file >> ws, name);
+    return bool(file >> length >> diameter >> isRepair);
 }
-

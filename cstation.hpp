@@ -18,8 +18,6 @@ public:
     bool createCS();
     void printCS() const;
     void editCS();
-    void startWorkstation();
-    void stopWorkstation();
     void saveCS(std::ofstream& file) const;
     bool loadCS(std::ifstream& file);
 };
