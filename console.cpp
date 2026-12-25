@@ -41,6 +41,8 @@ void printMenu() {
          << "13. Соединить КС с трубой\n"
          << "14. Отключить трубу от сети\n"
          << "15. Топологическая сортировка\n"
+         << "16. Кратчайший путь между КС\n"
+         << "17. Максимальный поток\n"
          << "0. Выход\n";
 }
 
@@ -61,7 +63,7 @@ int runConsole() {
         printMenu();
         cout << "\nВведите команду: ";
         int choice;
-        if (!inputInt(choice, 0, 15)) {
+        if (!inputInt(choice, 0, 17)) {
             break;
         }
 
@@ -159,6 +161,14 @@ int runConsole() {
 
             case 15:
                 topologicalSort(stations, links);
+                break;
+
+            case 16:
+                findShortestPath(pipes, stations, links);
+                break;
+
+            case 17:
+                findMaxFlow(pipes, stations, links);
                 break;
         }
 

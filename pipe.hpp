@@ -16,6 +16,8 @@ public:
     bool getRepairStatus() const;
 
     int getDiameter() const;
+    int getWeight() const;
+    long long getCapacity() const;
     bool createPipe(int d = 0);
     void printPipe() const;
     void editPipe();

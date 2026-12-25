@@ -1,3 +1,5 @@
+#include <climits>
+#include <queue>
 #include "network.hpp"
 #include "utils.hpp"
 #include <iostream>
@@ -488,4 +490,127 @@ void topologicalSort(const map<int, CompressStation>& stations, const map<int, L
     for (int index : order)
         cout << ids[index] << " ";
     cout << endl;
+}
+
+void findShortestPath(const map<int, Pipe>& pipes, const map<int, CompressStation>& stations, const map<int, Link>& links)
+{
+    cout << "Начальная КС" << endl;
+    int start = inputId(stations);
+    if (!start) return;
+    cout << "Конечная КС" << endl;
+    int finish = inputId(stations);
+    if (!finish) return;
+
+    map<int, vector<pair<int, int>>> graph;
+    for (const auto& [pipeId, link] : links)
+    {
+        if (!pipes.count(pipeId) || !stations.count(link.idIn) || !stations.count(link.idOut)) continue;
+        int weight = pipes.at(pipeId).getWeight();
+        if (weight != INT_MAX)
+            graph[link.idIn].push_back({link.idOut, weight});
+    }
+
+    // Алгоритм Дейкстры
+    map<int, long long> distance;
+    map<int, int> previous;
+    set<int> visited;
+    for (const auto& item : stations)
+        distance[item.first] = LLONG_MAX;
+    distance[start] = 0;
+
+    while (true)
+    {
+        int current = 0;
+        long long best = LLONG_MAX;
+        for (const auto& [id, value] : distance)
+        {
+            if (!visited.count(id) && value < best)
+            {
+                current = id;
+                best = value;
+            }
+        }
+        if (!current || current == finish) break;
+        visited.insert(current);
+        for (const auto& [next, weight] : graph[current])
+        {
+            if (best + weight < distance[next])
+            {
+                distance[next] = best + weight;
+                previous[next] = current;
+            }
+        }
+    }
+
+    if (distance[finish] == LLONG_MAX)
+    {
+        cout << "Путь не найден" << endl;
+        return;
+    }
+    vector<int> path;
+    for (int id = finish; id != start; id = previous.at(id))
+        path.push_back(id);
+    reverse(path.begin(), path.end());
+    cout << "Кратчайший путь: " << start;
+    for (int id : path)
+        cout << " -> " << id;
+    cout << endl << "Длина пути: " << distance[finish] << " км" << endl;
+}
+
+void findMaxFlow(const map<int, Pipe>& pipes, const map<int, CompressStation>& stations, const map<int, Link>& links)
+{
+    cout << "Начальная КС" << endl;
+    int start = inputId(stations);
+    if (!start) return;
+    cout << "Конечная КС" << endl;
+    int finish = inputId(stations);
+    if (!finish) return;
+    if (start == finish)
+    {
+        cout << "Выберите разные КС" << endl;
+        return;
+    }
+
+    map<int, map<int, long long>> capacity;
+    for (const auto& [pipeId, link] : links)
+    {
+        if (!pipes.count(pipeId) || !stations.count(link.idIn) || !stations.count(link.idOut)) continue;
+        capacity[link.idIn][link.idOut] += pipes.at(pipeId).getCapacity();
+    }
+
+    // Алгоритм Эдмондса — Карпа
+    long long flow = 0;
+    while (true)
+    {
+        map<int, int> previous;
+        queue<int> q;
+        q.push(start);
+        previous[start] = start;
+        while (!q.empty() && !previous.count(finish))
+        {
+            int current = q.front();
+            q.pop();
+            for (const auto& [next, value] : capacity[current])
+            {
+                if (value > 0 && !previous.count(next))
+                {
+                    previous[next] = current;
+                    q.push(next);
+                }
+            }
+        }
+        if (!previous.count(finish)) break;
+
+        long long delta = LLONG_MAX;
+        for (int id = finish; id != start; id = previous[id])
+            delta = min(delta, capacity[previous[id]][id]);
+
+        for (int id = finish; id != start; id = previous[id])
+        {
+            capacity[previous[id]][id] -= delta;
+            capacity[id][previous[id]] += delta;
+        }
+        flow += delta;
+    }
+    cout << "Максимальный поток: " << flow << " усл. ед." << endl;
 }

@@ -1,3 +1,5 @@
+#include <cmath>
+#include <climits>
 #include <iostream>
 #include "pipe.hpp"
 #include "utils.hpp"
@@ -26,20 +28,34 @@ int Pipe::getDiameter() const {
     return diameter;
 }
 
+int Pipe::getWeight() const {
+    if (isRepair || length <= 0) return INT_MAX;
+    return length;
+}
+
+long long Pipe::getCapacity() const {
+    if (isRepair || length <= 0 || diameter <= 0) return 0;
+
+    double d = diameter / 1000.0; // мм в м
+    double l = length * 1000.0;   // км в м
+    const double k = 400000000;
+    return static_cast<long long>(k * sqrt(pow(d, 5) / l));
+}
+
 bool Pipe::createPipe(int d) {
     cout << "Введите название трубы: ";
     if (!inputString(name)) {
         return false;
     }
 
-    cout << "Введите длину трубы: ";
+    cout << "Введите длину трубы (км): ";
     if (!inputInt(length, 1)) {
         return false;
     }
 
     diameter = d;
     if (diameter == 0) {
-        cout << "Введите диаметр трубы: ";
+        cout << "Введите диаметр трубы (мм): ";
         if (!inputInt(diameter, 1)) return false;
     }
 

@@ -22,3 +22,5 @@ bool disconnectStation(std::map<int, Link>& links, int id);
 void connect(std::map<int, Pipe>& pipes, const std::map<int, CompressStation>& stations, std::map<int, Link>& links, int& nextId);
 void disconnect(std::map<int, Link>& links);
 void topologicalSort(const std::map<int, CompressStation>& stations, const std::map<int, Link>& links);
+void findShortestPath(const std::map<int, Pipe>& pipes, const std::map<int, CompressStation>& stations, const std::map<int, Link>& links);
+void findMaxFlow(const std::map<int, Pipe>& pipes, const std::map<int, CompressStation>& stations, const std::map<int, Link>& links);

@@ -1,3 +1,7 @@
 .vscode/
 main.dSYM/Contents/
 log_*.txt
+
+gas
+gas.exe
+log_*.txt
